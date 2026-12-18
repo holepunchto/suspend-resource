@@ -47,14 +47,16 @@ module.exports = class SuspendResource extends EventEmitter {
     if (!this.shouldBeSuspended) return // resume called in the meantime
     if (this.suspended) return // already suspended
 
-    this._undone = false
-    this.suspendChanging = this._suspend()
-    try {
-      await this.suspendChanging
-    } finally {
-      // if it errors, we stay in the previous state
-      this.suspendChanging = null
-    }
+    do {
+      this._undone = false
+      this.suspendChanging = this._suspend()
+      try {
+        await this.suspendChanging
+      } finally {
+        // if it errors, we stay in the previous state
+        this.suspendChanging = null
+      }
+    } while (this._undone && this.shouldBeSuspended)
 
     this.suspended = true
     this.emit('suspend')
@@ -78,14 +80,16 @@ module.exports = class SuspendResource extends EventEmitter {
     if (this.shouldBeSuspended) return // suspend called in the meantime
     if (!this.suspended) return // already resumed
 
-    this._undone = false
-    this.suspendChanging = this._resume()
-    try {
-      await this.suspendChanging
-    } finally {
-      // if it errors, we stay in the previous state
-      this.suspendChanging = null
-    }
+    do {
+      this._undone = false
+      this.suspendChanging = this._resume()
+      try {
+        await this.suspendChanging
+      } finally {
+        // if it errors, we stay in the previous state
+        this.suspendChanging = null
+      }
+    } while (this._undone && !this.shouldBeSuspended)
 
     this.suspended = false
     this.emit('resume')
