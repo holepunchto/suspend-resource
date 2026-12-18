@@ -13,6 +13,8 @@ module.exports = class SuspendResource extends EventEmitter {
     this.shouldBeSuspended = suspended
     this.suspendChanging = null
     this.suspended = suspended
+
+    this._undone = false
   }
 
   ready() {
@@ -40,6 +42,7 @@ module.exports = class SuspendResource extends EventEmitter {
     if (!this.shouldBeSuspended) return // resume called in the meantime
     if (this.suspended) return // already suspended
 
+    this._undone = false
     this.suspendChanging = this._suspend()
     try {
       await this.suspendChanging
@@ -55,6 +58,11 @@ module.exports = class SuspendResource extends EventEmitter {
   async resume() {
     this.shouldBeSuspended = false
     if (!this.opened) await this.ready()
+
+    if (this.suspendChanging && !this.suspended && !this._undone && this._unsuspend) {
+      this._undone = true
+      this._unsuspend()
+    }
 
     while (this.suspendChanging) {
       if (this.closing) return
