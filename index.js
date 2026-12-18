@@ -56,7 +56,7 @@ module.exports = class SuspendResource extends EventEmitter {
         // if it errors, we stay in the previous state
         this.suspendChanging = null
       }
-    } while (this._undone && this.shouldBeSuspended)
+    } while (this._undone && this.shouldBeSuspended && !this.closing)
 
     this.suspended = true
     this.emit('suspend')
@@ -89,7 +89,7 @@ module.exports = class SuspendResource extends EventEmitter {
         // if it errors, we stay in the previous state
         this.suspendChanging = null
       }
-    } while (this._undone && !this.shouldBeSuspended)
+    } while (this._undone && !this.shouldBeSuspended && !this.closing)
 
     this.suspended = false
     this.emit('resume')
