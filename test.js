@@ -281,3 +281,43 @@ test('resume during a suspend calls _unsuspend once', async function (t) {
   t.is(nrResumes, 1, '_resume ran after the suspend returned')
   t.is(r.suspended, false, 'ended up resumed')
 })
+
+test('suspend during a resume calls _unresume once', async function (t) {
+  const r = new Resource({ suspended: true })
+
+  const resuming = rrp()
+  let nrUnresumes = 0
+  let nrSuspends = 0
+
+  r._resume = function () {
+    return resuming.promise
+  }
+
+  r._unresume = function () {
+    nrUnresumes++
+    resuming.resolve()
+  }
+
+  r._suspend = async function () {
+    nrSuspends++
+  }
+
+  await r.ready()
+
+  await r.suspend()
+  t.is(nrUnresumes, 0, 'not called when no resume is running')
+
+  const resProm = r.resume()
+  const reResProm = r.resume()
+  t.is(nrUnresumes, 0, 'not called by another resume')
+
+  const susProm = r.suspend()
+  t.is(nrUnresumes, 1, 'called synchronously by suspend')
+
+  const reSusProm = r.suspend()
+  t.is(nrUnresumes, 1, 'called once per running resume')
+
+  await Promise.all([resProm, reResProm, susProm, reSusProm])
+  t.is(nrSuspends, 1, '_suspend ran after the resume returned')
+  t.is(r.suspended, true, 'ended up suspended')
+})
