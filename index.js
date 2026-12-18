@@ -13,6 +13,8 @@ module.exports = class SuspendResource extends EventEmitter {
     this.shouldBeSuspended = suspended
     this.suspendChanging = null
     this.suspended = suspended
+
+    this._undone = false
   }
 
   ready() {
@@ -31,6 +33,11 @@ module.exports = class SuspendResource extends EventEmitter {
     this.shouldBeSuspended = true
     if (!this.opened) await this.ready()
 
+    if (this.suspendChanging && this.suspended && !this._undone && this._unresume) {
+      this._undone = true
+      this._unresume()
+    }
+
     while (this.suspendChanging) {
       if (this.closing) return
       if (!this.shouldBeSuspended) return // resume called in the meantime
@@ -40,13 +47,16 @@ module.exports = class SuspendResource extends EventEmitter {
     if (!this.shouldBeSuspended) return // resume called in the meantime
     if (this.suspended) return // already suspended
 
-    this.suspendChanging = this._suspend()
-    try {
-      await this.suspendChanging
-    } finally {
-      // if it errors, we stay in the previous state
-      this.suspendChanging = null
-    }
+    do {
+      this._undone = false
+      this.suspendChanging = this._suspend()
+      try {
+        await this.suspendChanging
+      } finally {
+        // if it errors, we stay in the previous state
+        this.suspendChanging = null
+      }
+    } while (this._undone && this.shouldBeSuspended && !this.closing)
 
     this.suspended = true
     this.emit('suspend')
@@ -55,6 +65,11 @@ module.exports = class SuspendResource extends EventEmitter {
   async resume() {
     this.shouldBeSuspended = false
     if (!this.opened) await this.ready()
+
+    if (this.suspendChanging && !this.suspended && !this._undone && this._unsuspend) {
+      this._undone = true
+      this._unsuspend()
+    }
 
     while (this.suspendChanging) {
       if (this.closing) return
@@ -65,13 +80,16 @@ module.exports = class SuspendResource extends EventEmitter {
     if (this.shouldBeSuspended) return // suspend called in the meantime
     if (!this.suspended) return // already resumed
 
-    this.suspendChanging = this._resume()
-    try {
-      await this.suspendChanging
-    } finally {
-      // if it errors, we stay in the previous state
-      this.suspendChanging = null
-    }
+    do {
+      this._undone = false
+      this.suspendChanging = this._resume()
+      try {
+        await this.suspendChanging
+      } finally {
+        // if it errors, we stay in the previous state
+        this.suspendChanging = null
+      }
+    } while (this._undone && !this.shouldBeSuspended && !this.closing)
 
     this.suspended = false
     this.emit('resume')
