@@ -422,3 +422,29 @@ test('suspend does not run again without _unsuspend', async function (t) {
   t.is(nrSuspends, 1, '_suspend ran once')
   t.is(r.suspended, true, 'ended up suspended')
 })
+
+test('an unsuspended suspend does not run again once closing', async function (t) {
+  const r = new Resource()
+
+  const suspending = rrp()
+  let nrSuspends = 0
+
+  r._suspend = function () {
+    nrSuspends++
+    return suspending.promise
+  }
+
+  r._unsuspend = function () {
+    suspending.resolve()
+  }
+
+  await r.ready()
+
+  const susProm = r.suspend()
+  const resProm = r.resume()
+  const reSusProm = r.suspend()
+  const closeProm = r.close()
+
+  await Promise.all([susProm, resProm, reSusProm, closeProm])
+  t.is(nrSuspends, 1, '_suspend ran once')
+})
