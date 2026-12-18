@@ -321,3 +321,104 @@ test('suspend during a resume calls _unresume once', async function (t) {
   t.is(nrSuspends, 1, '_suspend ran after the resume returned')
   t.is(r.suspended, true, 'ended up suspended')
 })
+
+test('suspend runs again when the running suspend was unsuspended', async function (t) {
+  const r = new Resource()
+
+  let suspending = null
+  let nrSuspends = 0
+  let nrResumes = 0
+
+  r._suspend = function () {
+    nrSuspends++
+    suspending = rrp()
+    return suspending.promise
+  }
+
+  r._unsuspend = function () {
+    suspending.resolve()
+  }
+
+  r._resume = async function () {
+    nrResumes++
+  }
+
+  r.on('suspend', () => t.is(nrSuspends, 2, 'suspend emitted after the second _suspend'))
+
+  await r.ready()
+
+  const susProm = r.suspend()
+  const resProm = r.resume()
+  const reSusProm = r.suspend()
+
+  await resProm
+  t.is(nrSuspends, 2, '_suspend ran again')
+  t.is(r.suspended, false, 'not suspended while it runs again')
+
+  suspending.resolve()
+  await Promise.all([susProm, reSusProm])
+  t.is(nrResumes, 0, '_resume never ran')
+  t.is(r.suspended, true, 'ended up suspended')
+})
+
+test('resume runs again when the running resume was unresumed', async function (t) {
+  const r = new Resource({ suspended: true })
+
+  let resuming = null
+  let nrResumes = 0
+  let nrSuspends = 0
+
+  r._resume = function () {
+    nrResumes++
+    resuming = rrp()
+    return resuming.promise
+  }
+
+  r._unresume = function () {
+    resuming.resolve()
+  }
+
+  r._suspend = async function () {
+    nrSuspends++
+  }
+
+  r.on('resume', () => t.is(nrResumes, 2, 'resume emitted after the second _resume'))
+
+  await r.ready()
+
+  const resProm = r.resume()
+  const susProm = r.suspend()
+  const reResProm = r.resume()
+
+  await susProm
+  t.is(nrResumes, 2, '_resume ran again')
+  t.is(r.suspended, true, 'still suspended while it runs again')
+
+  resuming.resolve()
+  await Promise.all([resProm, reResProm])
+  t.is(nrSuspends, 0, '_suspend never ran')
+  t.is(r.suspended, false, 'ended up resumed')
+})
+
+test('suspend does not run again without _unsuspend', async function (t) {
+  const r = new Resource()
+
+  const suspending = rrp()
+  let nrSuspends = 0
+
+  r._suspend = function () {
+    nrSuspends++
+    return suspending.promise
+  }
+
+  await r.ready()
+
+  const susProm = r.suspend()
+  const resProm = r.resume()
+  const reSusProm = r.suspend()
+
+  suspending.resolve()
+  await Promise.all([susProm, resProm, reSusProm])
+  t.is(nrSuspends, 1, '_suspend ran once')
+  t.is(r.suspended, true, 'ended up suspended')
+})
