@@ -241,3 +241,43 @@ test('suspend or resume errors -> no state change', async function (t) {
   await r.resume()
   t.is(r.suspended, false, 'suspended no more now it no longer errors')
 })
+
+test('resume during a suspend calls _unsuspend once', async function (t) {
+  const r = new Resource()
+
+  const suspending = rrp()
+  let nrUnsuspends = 0
+  let nrResumes = 0
+
+  r._suspend = function () {
+    return suspending.promise
+  }
+
+  r._unsuspend = function () {
+    nrUnsuspends++
+    suspending.resolve()
+  }
+
+  r._resume = async function () {
+    nrResumes++
+  }
+
+  await r.ready()
+
+  await r.resume()
+  t.is(nrUnsuspends, 0, 'not called when no suspend is running')
+
+  const susProm = r.suspend()
+  const reSusProm = r.suspend()
+  t.is(nrUnsuspends, 0, 'not called by another suspend')
+
+  const resProm = r.resume()
+  t.is(nrUnsuspends, 1, 'called synchronously by resume')
+
+  const reResProm = r.resume()
+  t.is(nrUnsuspends, 1, 'called once per running suspend')
+
+  await Promise.all([susProm, reSusProm, resProm, reResProm])
+  t.is(nrResumes, 1, '_resume ran after the suspend returned')
+  t.is(r.suspended, false, 'ended up resumed')
+})
